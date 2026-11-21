@@ -5,7 +5,7 @@ import time
 import json
 import gc
 from .writer import Writer
-from .panels import MBTAPanel, QRCodePanel
+from .panels import MBTAPanel, QRCodePanel, ClockPanel
 from .mbta_client import MBTAClient
 try:
     from uQR import QRCode
@@ -50,7 +50,8 @@ class GUI:
         for k, v in self.config["panels"].items():
             cls = {
                 'mbta': MBTAPanel,
-                'qrcode': QRCodePanel
+                'qrcode': QRCodePanel,
+                'clock': ClockPanel
             }.get(k)
             if cls is not None:
                 for _config in v:

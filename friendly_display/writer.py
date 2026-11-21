@@ -13,7 +13,7 @@ class Writer:
     def display(self):
         self.screen.display()
         
-    def text(self, text, x, y, scale=1, color=None):
+    def text(self, text, x, y, max_width=None, scale=1, color=None):
         if color is None:
             color = self.screen.black
         current_x = x
@@ -27,6 +27,9 @@ class Writer:
                 result = self.font.get_ch(' ')
             
             glyph, _, width = result
+            
+            if max_width is not None and current_x + width - x > max_width - scale:
+                break
             
             bytes_per_row = (width - 1)//8 + 1
             for row in range(height):
@@ -64,8 +67,12 @@ class Writer:
                     self.text(line[0], x, y)
                 _x = x
                 for j, text in enumerate(line):
-                    self.text(text, _x, y)
-                    _x += panel.config['column_widths'][j]
+                    try:
+                        column_width = panel.config['column_widths'][j]
+                    except Exception:
+                        column_width = panel.width
+                    self.text(text, _x, y, max_width=column_width-10)
+                    _x += column_width
                 y += dy
         elif isinstance(panel, QRCodePanel):
             if panel.matrix is None:

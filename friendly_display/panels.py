@@ -1,6 +1,6 @@
 from secrets import WIFI_PASSWORD, WIFI_SSID
 from .queriers import TransitGroupQuerier
-
+from .tools import get_local_time
 
 class Panel():
     def __init__(self, parent, config):
@@ -50,6 +50,18 @@ class TablePanel(Panel):
         super().__init__(parent, config)
         self.lines = []
         
+class ClockPanel(TablePanel):
+    def __init__(self, parent, config):
+        super().__init__(parent, config)
+        self.offset_hours = self.config.get('offset_hours')
+        if self.offset_hours is None:
+            self.offset_hours = -4
+    
+    def refresh(self):
+        now = get_local_time(self.offset_hours)
+        text = "{:04d}/{:02d}/{:02d} {:02d}:{:02d}:{:02d}".format(*now[:6])
+        self.lines = [[text]]
+
 class MBTAPanel(TablePanel):
     def __init__(self, parent, config):
         super().__init__(parent, config)
