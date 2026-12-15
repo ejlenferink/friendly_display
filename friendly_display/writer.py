@@ -67,9 +67,13 @@ class Writer:
                     self.text(line[0], x, y)
                 _x = x
                 for j, text in enumerate(line):
-                    try:
-                        column_width = panel.config['column_widths'][j]
-                    except Exception:
+                    column_width = panel.config.get('column_widths')
+                    if column_width is not None:
+                        try:
+                            column_width = column_width[j]
+                        except Exception:
+                            pass
+                    else:
                         column_width = panel.width
                     self.text(text, _x, y, max_width=column_width-10)
                     _x += column_width

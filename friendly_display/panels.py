@@ -1,5 +1,5 @@
 from secrets import WIFI_PASSWORD, WIFI_SSID
-from .queriers import TransitGroupQuerier
+from .queriers import TransitGroupQuerier, CurrentWeatherQuerier, WeatherForecastQuerier
 from .tools import get_local_time
 
 class Panel():
@@ -50,6 +50,42 @@ class TablePanel(Panel):
         super().__init__(parent, config)
         self.lines = []
         
+class WeatherForecastPanel(TablePanel):
+    def __init__(self, parent, config):
+        super().__init__(parent, config)
+        self.weather_client = self.parent.weather_client
+        self.querier = WeatherForecastQuerier(self.weather_client)
+        
+    def refresh(self):
+        self.querier.refresh()
+        weather = self.querier.get_items()
+        max_days = self.config.get('max_days')
+        if max_days is None:
+            max_days = len(weather['time']) - 1
+        self.lines = [
+            [_.replace("-", "/") for _ in weather['time'][1:max_days+1]],
+            ["%.1f - %.1f F"%(_, __) for _, __ in zip(weather['temperature_2m_min'][1:max_days+1], weather['temperature_2m_max'][1:max_days+1])],
+            ["%.1f%%"%_ for _ in weather['precipitation_probability_max'][1:max_days+1]]
+        ]
+            
+class CurrentWeatherPanel(TablePanel):
+    def __init__(self, parent, config):
+        super().__init__(parent, config)
+        self.weather_client = self.parent.weather_client
+        self.querier = CurrentWeatherQuerier(self.weather_client)
+
+    def refresh(self):
+        self.querier.refresh()
+        weather = self.querier.get_items()
+        if weather is None:
+            return
+        temperature = weather.get('temperature_2m')
+        self.lines = [
+            [weather['time'].split("T")[0].replace("-", "/")],
+            ["%.1f F"%weather['temperature_2m']]
+        ]
+        
+
 class ClockPanel(TablePanel):
     def __init__(self, parent, config):
         super().__init__(parent, config)
@@ -59,8 +95,11 @@ class ClockPanel(TablePanel):
     
     def refresh(self):
         now = get_local_time(self.offset_hours)
-        text = "{:04d}/{:02d}/{:02d} {:02d}:{:02d}:{:02d}".format(*now[:6])
-        self.lines = [[text]]
+        self.lines = [["{:04d}/{:02d}/{:02d} {:02d}:{:02d}:{:02d}".format(*now[:6])]]
+        #self.lines = [
+        #    ["{:04d}/{:02d}/{:02d}".format(*now[:3])],
+        #    ["{:02d}:{:02d}:{:02d}".format(*now[3:6])]
+        #]
 
 class MBTAPanel(TablePanel):
     def __init__(self, parent, config):

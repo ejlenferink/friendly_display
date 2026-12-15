@@ -5,8 +5,8 @@ import time
 import json
 import gc
 from .writer import Writer
-from .panels import MBTAPanel, QRCodePanel, ClockPanel
-from .mbta_client import MBTAClient
+from .panels import MBTAPanel, QRCodePanel, ClockPanel, CurrentWeatherPanel, WeatherForecastPanel
+from .clients import MBTAClient, WeatherClient
 try:
     from uQR import QRCode
     uqr_imported = True
@@ -29,7 +29,19 @@ class GUI:
         self.connect_to_wifi()
         
         _config = self.config['settings']['mbta']
-        self.mbta_client = MBTAClient(base_url=_config['base_url'], api_key=_config.get('api_key'))
+        self.mbta_client = MBTAClient(
+            base_url=_config['base_url'],
+            api_key=_config.get('api_key')
+        )
+
+        _config = self.config['settings']['weather']
+        print(_config)
+        self.weather_client = WeatherClient(
+            base_url=_config['base_url'],
+            api_key=_config.get('api_key'),
+            latitude=_config.get('latitude'),
+            longitude=_config.get('longitude')
+        )
 
         self.qr = None
         if uqr_imported:
@@ -51,7 +63,9 @@ class GUI:
             cls = {
                 'mbta': MBTAPanel,
                 'qrcode': QRCodePanel,
-                'clock': ClockPanel
+                'clock': ClockPanel,
+                'current_weather': CurrentWeatherPanel,
+                'weather_forecast': WeatherForecastPanel
             }.get(k)
             if cls is not None:
                 for _config in v:

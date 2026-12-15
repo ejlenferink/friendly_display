@@ -9,7 +9,37 @@ class DataQuerier():
 
     def get_items(self, **kwargs):
         pass
+    
+class WeatherForecastQuerier(DataQuerier):
+    def __init__(self, client):
+        super().__init__(client)
+        
+    def refresh(self):
+        payload = self.client.fetch_daily()
+        self.weather = self._parse(payload)
 
+    def get_items(self):
+        return self.weather
+    
+    def _parse(self, payload):
+        weather = payload['daily']
+        return weather
+    
+class CurrentWeatherQuerier(DataQuerier):
+    def __init__(self, client):
+        super().__init__(client)
+        
+    def refresh(self):
+        payload = self.client.fetch_current()
+        self.weather = self._parse(payload)
+
+    def get_items(self):
+        return self.weather
+    
+    def _parse(self, payload):
+        weather = payload['current']
+        return weather
+    
 class TransitGroupQuerier(DataQuerier):
     def __init__(self, client, stop_ids, route_ids=None):
         super().__init__(client)
