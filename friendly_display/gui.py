@@ -1,123 +1,101 @@
-from secrets import WIFI_PASSWORD, WIFI_SSID
-import network
-import ntptime
-import time
-import json
 import gc
+import json
+import time
+import machine
+from . import log, watchdog
+from .net import WiFi
+from .screen import Screen
 from .writer import Writer
-from .panels import MBTAPanel, QRCodePanel, ClockPanel, CurrentWeatherPanel, WeatherForecastPanel
-from .clients import MBTAClient, WeatherClient
-try:
-    from uQR import QRCode
-    uqr_imported = True
-except Exception:
-    uqr_imported = False
+from .panels import PANEL_TYPES
+from .sources import ClockSource, MBTASource, WeatherSource
+
+CONFIG_PATH = "friendly_display/config.json"
+
 
 class GUI:
-    def __init__(self, config_path=None):
-        self.writer = Writer()
-        self.panels = []
-        
-        if config_path is None:
-            config_path = 'friendly_display/config.json'
+    def __init__(self, config_path=CONFIG_PATH):
         with open(config_path) as f:
-            self.config = json.load(f)
-            
-        self.tick_seconds = self.config['settings']['global']['tick_seconds']
+            config = json.load(f)
+        settings = config["settings"]
+        general = settings["global"]
+        self.tick_ms = general.get("tick_seconds", 60) * 1000
+        self.max_failed_rounds = general.get("max_failed_rounds", 10)
+        self.debug = general.get("debug", False)
+        self.failed_rounds = 0
 
-        self.wlan = None
-        self.connect_to_wifi()
-        
-        _config = self.config['settings']['mbta']
-        self.mbta_client = MBTAClient(
-            base_url=_config['base_url'],
-            api_key=_config.get('api_key')
-        )
+        if general.get("watchdog", False):
+            watchdog.start(general.get("watchdog_seconds", 300))
 
-        _config = self.config['settings']['weather']
-        print(_config)
-        self.weather_client = WeatherClient(
-            base_url=_config['base_url'],
-            api_key=_config.get('api_key'),
-            latitude=_config.get('latitude'),
-            longitude=_config.get('longitude')
-        )
+        self.writer = Writer(Screen())
+        self.wifi = WiFi()
+        self.wifi.ensure()
+        log.boot()
 
-        self.qr = None
-        if uqr_imported:
-            self.qr = QRCode(version=4, border=0)
+        sources = {
+            "clock": ClockSource(**settings.get("clock", {})),
+            "mbta": MBTASource(**settings.get("mbta", {})),
+            "weather": WeatherSource(**settings["weather"]),
+        }
 
-        # Run garbage collection to free up unreferenced memory first
+        self.panels = []
+        for kind, panel_configs in config["panels"].items():
+            cls = PANEL_TYPES.get(kind)
+            if cls is None:
+                log.error("unknown panel type %s" % kind)
+                continue
+            for panel_config in panel_configs:
+                self.panels.append(cls(panel_config, sources))
         gc.collect()
 
-        # Get stats in bytes
-        free_ram = gc.mem_free()
-        allocated_ram = gc.mem_alloc()
-        total_ram = free_ram + allocated_ram
-
-        print(f"Free RAM: {free_ram} bytes")
-        print(f"Allocated RAM: {allocated_ram} bytes")
-        print(f"Total Heap RAM: {total_ram} bytes")
-        
-        for k, v in self.config["panels"].items():
-            cls = {
-                'mbta': MBTAPanel,
-                'qrcode': QRCodePanel,
-                'clock': ClockPanel,
-                'current_weather': CurrentWeatherPanel,
-                'weather_forecast': WeatherForecastPanel
-            }.get(k)
-            if cls is not None:
-                for _config in v:
-                    panel = cls(self, _config)
-                    self.panels.append(panel)
-                    panel.refresh()
-                    self.writer.panel(panel)
-                    
-        self.writer.display()
-        self.run_forever()
-                    
-    def run_forever(self):
+    def run(self):
+        watchdog.checkin()
+        self.update(self.panels)
+        next_tick = time.ticks_ms()
         while True:
-            time.sleep(self.tick_seconds)
-            any_update = False
-            for panel in self.panels:
-                update = panel.tick()
-                any_update |= update
-                if update:
+            next_tick = time.ticks_add(next_tick, self.tick_ms)
+            delay = time.ticks_diff(next_tick, time.ticks_ms())
+            if delay > 0:
+                time.sleep_ms(delay)
+            else:
+                next_tick = time.ticks_ms()
+            watchdog.checkin()
+            self.update([p for p in self.panels if p.tick()])
+
+    def update(self, panels):
+        if not panels:
+            return
+        online = not any(p.needs_network for p in panels) or self.wifi.ensure()
+        attempted = succeeded = 0
+        for panel in panels:
+            label = panel.name or type(panel).__name__
+            if panel.needs_network:
+                attempted += 1
+            if panel.needs_network and not online:
+                panel.stale = True
+            else:
+                try:
                     panel.refresh()
-                    self.writer.panel(panel)
-            if any_update:
-                self.writer.display()
-            
-    def connect_to_wifi(self):
-        self.wlan = network.WLAN(network.STA_IF)
-        self.wlan.active(True)
-        if not self.wlan.isconnected():
-            self.wlan.connect(WIFI_SSID, WIFI_PASSWORD)
-            max_wait = 10
-            while max_wait > 0:
-                if self.wlan.isconnected():
-                    break
-                max_wait -= 1
-                print('waiting for connection...')
-                time.sleep(1)
+                    panel.stale = False
+                    if panel.needs_network:
+                        succeeded += 1
+                except Exception as e:
+                    log.error(e, label + " refresh")
+                    panel.stale = True
+            try:
+                self.writer.panel(panel)
+            except Exception as e:
+                log.error(e, label + " draw")
+            gc.collect()
+        self.writer.display()
+        if self.debug:
+            log.info("mem free %d" % gc.mem_free())
+        self.track_failures(attempted, succeeded)
 
-        if not self.wlan.isconnected() or self.wlan.config('ssid') != WIFI_SSID:
-            raise RuntimeError('network connection failed')
-        else:
-            print('connected!')
-            print('ip address:', self.wlan.ifconfig()[0])
-        self.wlan.config(pm=network.WLAN.PM_NONE)
-        ntptime.settime()
-        
-    def isconnected_to_wifi(self):
-        if self.wlan is None:
-            return False
-        return wlan.isconnected()
-    
-if __name__ == "__main__":
-    a = GUI()
-    print(len(a.panels))
-    a.draw()
-
+    def track_failures(self, attempted, succeeded):
+        if succeeded:
+            self.failed_rounds = 0
+        elif attempted:
+            self.failed_rounds += 1
+            if self.failed_rounds >= self.max_failed_rounds:
+                log.error("%d failed rounds, resetting" % self.failed_rounds)
+                machine.reset()

@@ -1,10 +1,18 @@
 {
   "settings": {
     "global": {
-      "tick_seconds": 60
+      "tick_seconds": 60,
+      "max_failed_rounds": 10,
+      "watchdog": false,
+      "watchdog_seconds": 300,
+      "debug": false
+    },
+    "clock": {
+      "utc_offset_hours": -5,
+      "us_dst": true
     },
     "mbta": {
-      "base_url": "https://api-v3.mbta.com",
+      "base_url": "https://api-v3.mbta.com"
     },
     "weather": {
       "base_url": "https://api.open-meteo.com/v1/forecast",
@@ -15,41 +23,23 @@
   "panels": {
     "clock": [
       {
-        "position": [
-          10,
-          10
-        ],
-        "size": [
-          200,
-          20
-        ],
+        "position": [10, 10],
+        "size": [200, 20],
         "ticks": 1
       }
     ],
     "current_weather": [
       {
-        "position": [
-          100,
-          400
-        ],
-        "size": [
-          160,
-          68
-        ],
+        "position": [100, 400],
+        "size": [160, 68],
         "ticks": 5
       }
     ],
     "weather_forecast": [
       {
-        "position": [
-          260,
-          400
-        ],
-        "size": [
-          360,
-          68
-        ],
-        "column_widths": 160,
+        "position": [260, 400],
+        "size": [480, 68],
+        "column_width": 160,
         "max_days": 3,
         "ticks": 5
       }
@@ -57,61 +47,26 @@
     "mbta": [
       {
         "name": "Eastbound (To Harvard Square)",
-        "stops": [
-          "2061",
-          "2115"
-        ],
-        "routes": [
-          "71",
-          "73"
-        ],
-        "position": [
-          10,
-          40
-        ],
-        "size": [
-          780,
-          180
-        ],
-        "column_widths": [
-          350,
-          100,
-          330
-        ],
+        "stops": ["2061", "2115"],
+        "routes": ["71", "73"],
+        "position": [10, 40],
+        "size": [780, 180],
+        "column_width": [350, 100, 330],
         "ticks": 1
       },
       {
         "name": "Westbound (To Watertown & Belmont)",
-        "stops": [
-          "2033",
-          "2119"
-        ],
-        "routes": [
-          "71",
-          "73"
-        ],
-        "position": [
-          10,
-          220
-        ],
-        "size": [
-          780,
-          180
-        ],
-        "column_widths": [
-          350,
-          100,
-          330
-        ],
+        "stops": ["2033", "2119"],
+        "routes": ["71", "73"],
+        "position": [10, 220],
+        "size": [780, 180],
+        "column_width": [350, 100, 330],
         "ticks": 1
       }
     ],
     "qrcode": [
       {
-        "position": [
-          10,
-          400
-        ],
+        "position": [10, 400],
         "scale": 2,
         "ticks": 0
       }
