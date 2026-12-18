@@ -1,28 +1,45 @@
-"""
-TransitGroupQuerier is the "querying" half of the split: it fetches and
-parses predictions for one named group of stops (e.g. "Eastbound (To
-Harvard Sq)") and hands back a sorted list of Departures. TransitPanel,
-in panels.py, is the "display" half, and only ever talks to this class
-through refresh()/get_items() -- it never touches the API or the parsing.
-"""
-import abc
-from datetime import datetime
-
 from .models import Departure
 
-class DataQuerier(abc.ABC):
-    """Abstract base class handling external API requests and caching."""
+class DataQuerier():
     def __init__(self, client=None):
         self.client = client
 
-    @abc.abstractmethod
     def refresh(self, **kwargs):
         pass
 
-    @abc.abstractmethod
     def get_items(self, **kwargs):
         pass
+    
+class WeatherForecastQuerier(DataQuerier):
+    def __init__(self, client):
+        super().__init__(client)
+        
+    def refresh(self):
+        payload = self.client.fetch_daily()
+        self.weather = self._parse(payload)
 
+    def get_items(self):
+        return self.weather
+    
+    def _parse(self, payload):
+        weather = payload['daily']
+        return weather
+    
+class CurrentWeatherQuerier(DataQuerier):
+    def __init__(self, client):
+        super().__init__(client)
+        
+    def refresh(self):
+        payload = self.client.fetch_current()
+        self.weather = self._parse(payload)
+
+    def get_items(self):
+        return self.weather
+    
+    def _parse(self, payload):
+        weather = payload['current']
+        return weather
+    
 class TransitGroupQuerier(DataQuerier):
     def __init__(self, client, stop_ids, route_ids=None):
         super().__init__(client)
@@ -50,7 +67,7 @@ class TransitGroupQuerier(DataQuerier):
             when_str = attrs.get("arrival_time") or attrs.get("departure_time")
             if not when_str:
                 continue
-            when = datetime.fromisoformat(when_str)
+            when = when_str
 
             route_id = rels["route"]["data"]["id"]
             stop_id = rels["stop"]["data"]["id"]
@@ -66,7 +83,6 @@ class TransitGroupQuerier(DataQuerier):
                     destination = route["attributes"]["direction_destinations"][direction_id]
                 except (IndexError, KeyError, TypeError):
                     pass
-
             departures.append(Departure(
                 route=route_id,
                 destination=destination,
